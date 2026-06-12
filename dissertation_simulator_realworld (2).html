@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>실제 도시 BADTM 시뮬레이터 (Web) | 조승완 박사학위논문</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a1525; color: #e2e8f0; overflow-x: hidden; }
+
+.header { background: linear-gradient(135deg, #1e293b, #0a1525); padding: 14px 28px; border-bottom: 2px solid #334155; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+.header h1 { color: #38bdf8; font-size: 1.25em; font-weight: 700; }
+.header h1 .sub { display: block; font-size: 0.6em; color: #94a3b8; margin-top: 3px; font-weight: 400; }
+.header .author { text-align: right; font-size: 0.78em; color: #94a3b8; }
+.header .author strong { color: #cbd5e1; }
+.header .author .badge { display: inline-block; background: rgba(16,185,129,0.15); color: #10b981; padding: 2px 8px; border-radius: 4px; font-size: 0.85em; font-weight: 600; margin-top: 3px; }
+
+.hero-search { background: linear-gradient(135deg, #075985, #0c4a6e); padding: 18px 28px; border-bottom: 2px solid #0ea5e9; }
+.hero-search-wrap { max-width: 1400px; margin: 0 auto; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.hero-search h2 { color: #fff; font-size: 1em; white-space: nowrap; font-weight: 700; }
+.hero-search-input { flex: 1; min-width: 280px; padding: 14px 18px; background: rgba(255,255,255,0.97); color: #1e293b; border: 3px solid transparent; border-radius: 10px; font-size: 1.05em; outline: none; font-family: inherit; font-weight: 500; }
+.hero-search-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 4px rgba(56,189,248,0.35); }
+.hero-search-btn { padding: 14px 32px; background: linear-gradient(135deg, #047857, #10b981); color: white; border: none; border-radius: 10px; font-size: 1em; font-weight: 700; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 12px rgba(16,185,129,0.4); white-space: nowrap; }
+.hero-search-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(16,185,129,0.6); }
+
+.preset-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.1); }
+.preset-bar .preset-label { color: #93c5fd; font-size: 0.82em; font-weight: 600; align-self: center; margin-right: 4px; }
+.preset-chip { background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); color: white; padding: 6px 14px; border-radius: 20px; font-size: 0.82em; cursor: pointer; transition: all 0.2s; font-weight: 500; }
+.preset-chip:hover { background: rgba(255,255,255,0.3); transform: translateY(-1px); }
+
+.status-bar { background: #1e293b; padding: 10px 28px; display: none; align-items: center; gap: 12px; font-size: 0.9em; border-bottom: 1px solid #334155; }
+.status-bar.show { display: flex; }
+.status-bar.success { background: linear-gradient(90deg, rgba(16,185,129,0.2), rgba(16,185,129,0.05)); border-bottom-color: #10b981; }
+.status-bar.error { background: linear-gradient(90deg, rgba(220,38,38,0.2), rgba(220,38,38,0.05)); border-bottom-color: #dc2626; }
+.status-bar.loading { background: linear-gradient(90deg, rgba(56,189,248,0.2), rgba(56,189,248,0.05)); border-bottom-color: #38bdf8; }
+.status-icon { font-size: 1.3em; }
+.status-text { color: #e2e8f0; font-weight: 500; flex: 1; }
+.status-progress { background: #1e293b; height: 6px; border-radius: 3px; flex: 0 0 200px; overflow: hidden; }
+.status-progress-bar { background: linear-gradient(90deg, #0284c7, #38bdf8); height: 100%; width: 0%; transition: width 0.3s; }
+
+.container { display: grid; grid-template-columns: 340px 1fr 320px; gap: 1px; background: #1e293b; min-height: calc(100vh - 200px); }
+.panel { background: #0a1525; padding: 18px; overflow-y: auto; max-height: calc(100vh - 200px); }
+.viewport { background: #020617; position: relative; min-height: 600px; display: flex; flex-direction: column; }
+
+.dual-map-container { display: grid; grid-template-rows: 1fr 1fr; gap: 2px; background: #1e293b; height: 100%; min-height: 600px; position: relative; }
+.map-wrapper { position: relative; overflow: hidden; min-height: 280px; }
+.map-wrapper .map-label { position: absolute; top: 8px; left: 8px; background: rgba(10,21,37,0.92); backdrop-filter: blur(10px); padding: 6px 14px; border-radius: 6px; font-size: 0.82em; font-weight: 600; z-index: 999; pointer-events: none; border: 1px solid rgba(56,189,248,0.4); }
+.map-wrapper.analysis .map-label { color: #38bdf8; border-color: rgba(56,189,248,0.5); }
+.map-wrapper.satellite .map-label { color: #f59e0b; border-color: rgba(245,158,11,0.5); }
+#map-analysis, #map-satellite { width: 100%; height: 100%; min-height: 280px; background: #1e293b; }
+
+.layout-toggle { position: absolute; top: 8px; right: 8px; z-index: 1001; background: rgba(10,21,37,0.92); border: 1px solid #38bdf8; border-radius: 8px; padding: 2px; display: flex; gap: 2px; }
+.layout-btn { background: transparent; border: none; color: #94a3b8; padding: 6px 11px; border-radius: 6px; font-size: 0.78em; cursor: pointer; font-family: inherit; }
+.layout-btn:hover { color: #38bdf8; }
+.layout-btn.active { background: #38bdf8; color: white; }
+
+.dual-map-container.horizontal { grid-template-rows: unset; grid-template-columns: 1fr 1fr; }
+.dual-map-container.single-analysis .map-wrapper.satellite { display: none; }
+.dual-map-container.single-analysis { grid-template-rows: 1fr; }
+.dual-map-container.single-satellite .map-wrapper.analysis { display: none; }
+.dual-map-container.single-satellite { grid-template-rows: 1fr; }
+
+.section { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid #1e293b; }
+.section:last-child { border-bottom: none; }
+.section-title { color: #38bdf8; font-size: 0.8em; font-weight: 600; margin-bottom: 10px; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+.section-title::before { content: ''; width: 3px; height: 13px; background: #38bdf8; border-radius: 2px; }
+
+.control-group { margin-bottom: 10px; }
+.control-label { display: flex; justify-content: space-between; font-size: 0.81em; color: #cbd5e1; margin-bottom: 5px; }
+.control-label .value { color: #38bdf8; font-weight: 600; }
+input[type="range"] { width: 100%; height: 5px; background: #1e293b; border-radius: 3px; outline: none; -webkit-appearance: none; cursor: pointer; }
+input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; background: #38bdf8; border-radius: 50%; cursor: pointer; }
+
+.toggle-group { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.toggle-group-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; }
+.toggle-btn { background: #1e293b; border: 1px solid #334155; color: #94a3b8; padding: 7px 9px; border-radius: 6px; font-size: 0.76em; cursor: pointer; transition: all 0.2s; }
+.toggle-btn:hover { background: #334155; color: #e2e8f0; }
+.toggle-btn.active { background: linear-gradient(135deg, #0284c7, #38bdf8); color: white; border-color: #38bdf8; }
+
+.case-btn { display: block; width: 100%; padding: 9px 11px; margin-bottom: 5px; background: #1e293b; border: 1px solid #334155; border-radius: 6px; text-align: left; cursor: pointer; color: #cbd5e1; }
+.case-btn:hover { background: #334155; }
+.case-btn.active { background: linear-gradient(135deg, #047857, #059669); border-color: #10b981; color: white; }
+.case-btn .case-name { font-weight: 600; font-size: 0.83em; }
+.case-btn .case-desc { font-size: 0.7em; opacity: 0.85; margin-top: 1px; }
+
+.kpi-card { background: linear-gradient(135deg, #1e293b, #0a1525); border: 1px solid #334155; border-radius: 8px; padding: 9px 11px; margin-bottom: 7px; position: relative; overflow: hidden; }
+.kpi-card::before { content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%; background: var(--accent, #38bdf8); }
+.kpi-label { font-size: 0.68em; color: #94a3b8; text-transform: uppercase; }
+.kpi-value { font-size: 1.4em; font-weight: 700; color: var(--accent, #38bdf8); margin-top: 1px; }
+.kpi-unit { font-size: 0.55em; color: #64748b; font-weight: 400; margin-left: 3px; }
+.kpi-delta { font-size: 0.68em; color: #10b981; margin-top: 1px; }
+.kpi-eui { --accent: #38bdf8; }
+.kpi-pmv { --accent: #10b981; }
+.kpi-udi { --accent: #f59e0b; }
+.kpi-co2 { --accent: #ec4899; }
+.kpi-money { --accent: #a78bfa; }
+
+.building-list { max-height: 200px; overflow-y: auto; background: #1e293b; border-radius: 8px; padding: 6px; }
+.building-item { padding: 6px 9px; background: #0a1525; border-radius: 6px; margin-bottom: 4px; font-size: 0.75em; cursor: pointer; border-left: 3px solid transparent; }
+.building-item:hover { background: #1e3a5f; border-left-color: #38bdf8; }
+.building-item.selected { background: #1e40af; border-left-color: #60a5fa; }
+.building-item .b-name { font-weight: 600; color: #cbd5e1; }
+.building-item .b-meta { font-size: 0.85em; color: #94a3b8; margin-top: 2px; }
+.building-item .b-saving { color: #10b981; font-weight: 600; margin-top: 2px; font-size: 0.85em; }
+
+.map-info-box { position: absolute; bottom: 8px; left: 8px; background: rgba(10,21,37,0.95); backdrop-filter: blur(10px); padding: 12px 14px; border-radius: 8px; border: 1px solid rgba(56,189,248,0.3); font-size: 0.78em; max-width: 280px; z-index: 1000; }
+.map-info-box .title { color: #38bdf8; font-weight: 600; margin-bottom: 5px; font-size: 0.9em; }
+.map-info-box .info { color: #cbd5e1; line-height: 1.5; font-size: 0.85em; }
+
+.map-stats-box { position: absolute; top: 50px; right: 8px; background: rgba(10,21,37,0.95); backdrop-filter: blur(10px); padding: 11px 14px; border-radius: 8px; border: 1px solid rgba(16,185,129,0.3); font-size: 0.78em; z-index: 1000; min-width: 220px; }
+.map-stats-box .title { color: #10b981; font-weight: 600; margin-bottom: 6px; font-size: 0.92em; }
+.map-stats-box .stat { display: flex; justify-content: space-between; gap: 14px; padding: 2px 0; color: #cbd5e1; font-size: 0.83em; }
+.map-stats-box .stat strong { color: #10b981; }
+.map-stats-box .saving-highlight { background: rgba(16,185,129,0.12); padding: 7px 9px; border-radius: 6px; margin-top: 7px; text-align: center; }
+.map-stats-box .saving-highlight strong { color: #10b981; font-size: 1.1em; }
+
+.map-controls { position: absolute; bottom: 8px; right: 8px; display: flex; gap: 6px; z-index: 1001; flex-wrap: wrap; max-width: 280px; justify-content: flex-end; }
+.map-ctrl-btn { background: rgba(10,21,37,0.95); backdrop-filter: blur(10px); border: 1px solid rgba(56,189,248,0.3); color: #cbd5e1; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 0.78em; font-family: inherit; }
+.map-ctrl-btn:hover { background: rgba(56,189,248,0.2); border-color: #38bdf8; }
+.map-ctrl-btn.export { background: linear-gradient(135deg, #047857, #10b981); border-color: #10b981; color: white; }
+
+.empirical-box { background: linear-gradient(135deg, #064e3b, #047857); padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; border-left: 4px solid #10b981; }
+.empirical-box .label { font-size: 0.7em; color: #a7f3d0; text-transform: uppercase; margin-bottom: 3px; }
+.empirical-box .info { font-size: 0.78em; color: #ecfdf5; line-height: 1.6; }
+.empirical-box strong { color: #fff; font-weight: 600; }
+
+.deploy-hint { background: linear-gradient(135deg, #1e3a8a, #1e40af); padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 0.78em; color: #dbeafe; line-height: 1.6; }
+.deploy-hint strong { color: #fde68a; }
+.deploy-hint a { color: #93c5fd; text-decoration: underline; }
+.deploy-hint a:hover { color: #fff; }
+
+.leaflet-popup-content-wrapper { background: #0a1525 !important; color: #e2e8f0 !important; border: 1px solid #38bdf8 !important; border-radius: 10px !important; }
+.leaflet-popup-content { margin: 12px 16px !important; font-family: inherit !important; min-width: 220px; }
+.leaflet-popup-tip { background: #0a1525 !important; }
+.leaflet-container { background: #0a1525 !important; }
+.leaflet-control-zoom a { background: #1e293b !important; color: #e2e8f0 !important; border-color: #334155 !important; }
+.leaflet-control-zoom a:hover { background: #38bdf8 !important; color: white !important; }
+
+.bldg-popup-title { color: #38bdf8; font-weight: 700; font-size: 1.05em; margin-bottom: 6px; border-bottom: 1px solid #334155; padding-bottom: 5px; }
+.bldg-popup-info { font-size: 0.85em; color: #cbd5e1; line-height: 1.6; }
+.bldg-popup-saving { background: rgba(16,185,129,0.15); padding: 6px 8px; border-radius: 6px; margin-top: 8px; font-size: 0.85em; color: #10b981; text-align: center; font-weight: 600; }
+
+.footer-info { background: #1e293b; padding: 9px 28px; text-align: center; font-size: 0.72em; color: #64748b; border-top: 1px solid #334155; }
+
+@media (max-width: 1200px) { .container { grid-template-columns: 300px 1fr 280px; } }
+@media (max-width: 900px) {
+  .container { grid-template-columns: 1fr; }
+  .panel { max-height: none; }
+  .viewport { height: 600px; }
+  .hero-search-wrap { flex-direction: column; align-items: stretch; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>
+    🗺️ 실제 도시 BADTM 시뮬레이터 (Web)
+    <span class="sub">OpenStreetMap 실시간 건물 데이터 · Dual Map (분석 + 위성)</span>
+  </h1>
+  <div class="author">
+    <div><strong>조승완 (Seungwan CHO)</strong> · 박미애 (Prof. Mi-Ae PARK) 지도</div>
+    <div>국민대학교 일반대학원 건축학과 · 2027.02</div>
+    <span class="badge">✓ 실증 완료 박사논문</span>
+  </div>
+</div>
+
+<div class="hero-search">
+  <div class="hero-search-wrap">
+    <h2>📍 주소 입력</h2>
+    <input type="text" id="address-input" class="hero-search-input" 
+           placeholder="국내·해외 주소 입력 (예: 서울 강남구 테헤란로 152)" 
+           autocomplete="off" autofocus>
+    <button id="search-btn" class="hero-search-btn">🚀 분석 시작</button>
+  </div>
+  <div class="hero-search-wrap">
+    <div class="preset-bar">
+      <span class="preset-label">▼ 빠른 시작:</span>
+      <span class="preset-chip" data-addr="서울특별시 강남구 테헤란로 152">🏙️ 강남</span>
+      <span class="preset-chip" data-addr="서울특별시 종로구 종로 1">🏛️ 종로</span>
+      <span class="preset-chip" data-addr="서울특별시 마포구 양화로 188">🎨 홍대</span>
+      <span class="preset-chip" data-addr="서울특별시 송파구 올림픽로 300">🏟️ 잠실</span>
+      <span class="preset-chip" data-addr="서울특별시 영등포구 여의도동">💼 여의도</span>
+      <span class="preset-chip" data-addr="부산광역시 해운대구 우동">🌊 해운대</span>
+      <span class="preset-chip" data-addr="Apple Park, Cupertino, CA">🍎 Apple Park</span>
+      <span class="preset-chip" data-addr="Empire State Building, New York">🗽 Empire State</span>
+      <span class="preset-chip" data-addr="Shibuya Crossing, Tokyo">🏯 Tokyo</span>
+      <span class="preset-chip" data-addr="Marina Bay, Singapore">🌴 Singapore</span>
+    </div>
+  </div>
+</div>
+
+<div class="status-bar" id="status-bar">
+  <div class="status-icon" id="status-icon">⏳</div>
+  <div class="status-text" id="status-text">대기 중...</div>
+  <div class="status-progress" id="status-progress"><div class="status-progress-bar" id="status-progress-bar"></div></div>
+</div>
+
+<div class="container">
+
+  <div class="panel">
+    <div class="empirical-box">
+      <div class="label">📚 본 연구 실증 결과</div>
+      <div class="info">
+        Case C-SAC <strong>42.0%</strong> 절감 (p=0.0028)<br>
+        PMV <strong>91.8%</strong> · UDI <strong>78.4%</strong><br>
+        USS Meso-2: 블록 EUI <strong>21.7%</strong> 추가
+      </div>
+    </div>
+
+    <div class="deploy-hint">
+      💡 <strong>웹에 배포된 환경에서 사용 중</strong>입니다.<br>
+      OpenStreetMap에서 실시간으로 실제 건물 데이터를 가져와 박사논문의 BADTM·USS·AA-Framework를 적용합니다.
+    </div>
+
+    <div class="section">
+      <div class="section-title">📐 분석 반경</div>
+      <div class="control-group">
+        <div class="control-label">반경 <span class="value" id="radius-val">300m</span></div>
+        <input type="range" id="radius-slider" min="100" max="1000" value="300" step="50">
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🎯 적용 Case</div>
+      <button class="case-btn" data-case="A">
+        <div class="case-name">Case A — 정적 외피</div>
+        <div class="case-desc">EUI 187.4 · 기준</div>
+      </button>
+      <button class="case-btn" data-case="B">
+        <div class="case-name">Case B — PID</div>
+        <div class="case-desc">EUI 152.8 (-18.5%)</div>
+      </button>
+      <button class="case-btn active" data-case="C-SAC">
+        <div class="case-name">Case C-SAC ⭐ 본 연구</div>
+        <div class="case-desc">EUI 108.7 (-42.0%)</div>
+      </button>
+      <button class="case-btn" data-case="C-PPO">
+        <div class="case-name">Case C-PPO</div>
+        <div class="case-desc">EUI 113.6 (-39.4%)</div>
+      </button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🌐 USS Meso-2</div>
+      <div class="control-group">
+        <div class="control-label">네트워크 <span class="value" id="net-val">활성화</span></div>
+        <div class="toggle-group">
+          <button class="toggle-btn active" data-net="on">ON (-21.7%)</button>
+          <button class="toggle-btn" data-net="off">OFF</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🧬 BADTM 4원리</div>
+      <div class="control-group">
+        <div class="toggle-group-4">
+          <button class="toggle-btn active" data-badtm="1" title="솔방울">①</button>
+          <button class="toggle-btn active" data-badtm="2" title="기공">②</button>
+          <button class="toggle-btn active" data-badtm="3" title="피부">③</button>
+          <button class="toggle-btn active" data-badtm="4" title="군집">④</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🌐 사용 API</div>
+      <div style="font-size:0.74em; color:#94a3b8; line-height:1.6;">
+        <strong style="color:#10b981;">✓ Nominatim</strong>: 주소→위경도<br>
+        <strong style="color:#10b981;">✓ Overpass</strong>: 실제 건물 데이터<br>
+        <strong style="color:#10b981;">✓ CartoCDN</strong>: 다크 지도<br>
+        <strong style="color:#10b981;">✓ Esri</strong>: 위성 사진<br>
+        <span style="color:#64748b;">모두 무료, 키 불필요</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="viewport">
+    <div class="dual-map-container" id="dual-map-container">
+      <div class="map-wrapper analysis">
+        <span class="map-label">🎯 분석 지도 · BADTM 결과</span>
+        <div class="layout-toggle">
+          <button class="layout-btn active" data-layout="dual">⬛ Dual</button>
+          <button class="layout-btn" data-layout="horizontal">▣ 가로</button>
+          <button class="layout-btn" data-layout="analysis">▤ 분석</button>
+          <button class="layout-btn" data-layout="satellite">▤ 위성</button>
+        </div>
+        <div id="map-analysis"></div>
+        
+        <div class="map-info-box" id="map-info">
+          <div class="title">🚀 시작하기</div>
+          <div class="info">
+            <strong>① 프리셋 클릭</strong> 또는 주소 입력<br>
+            <strong>② "분석 시작"</strong> 클릭<br>
+            <strong>③ 5~15초 대기</strong> → 결과 확인
+          </div>
+        </div>
+        
+        <div class="map-stats-box" id="map-stats" style="display:none;">
+          <div class="title">🌐 블록 분석</div>
+          <div class="stat"><span>건물:</span> <strong id="stat-buildings">0</strong></div>
+          <div class="stat"><span>네트워크:</span> <strong id="stat-connections">0</strong></div>
+          <div class="stat"><span>외피:</span> <strong id="stat-area">0 m²</strong></div>
+          <div class="stat"><span>연면적:</span> <strong id="stat-floor">0 m²</strong></div>
+          <div class="saving-highlight">
+            💰 연간 절감<br>
+            <strong id="stat-savings">0 MWh</strong>
+          </div>
+        </div>
+      </div>
+      
+      <div class="map-wrapper satellite">
+        <span class="map-label">🛰️ 위성 사진 (실제 모습)</span>
+        <div id="map-satellite"></div>
+        <div class="map-controls" id="map-controls" style="display:none;">
+          <button class="map-ctrl-btn export" id="export-btn">📥 CSV</button>
+          <button class="map-ctrl-btn export" id="report-btn">📄 보고서</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="section">
+      <div class="section-title">📊 블록 평균 성능</div>
+      
+      <div class="kpi-card kpi-eui">
+        <div class="kpi-label">평균 EUI</div>
+        <div class="kpi-value"><span id="kpi-eui">--</span><span class="kpi-unit">kWh/m²·yr</span></div>
+        <div class="kpi-delta" id="kpi-eui-delta">분석 대기</div>
+      </div>
+      <div class="kpi-card kpi-pmv">
+        <div class="kpi-label">PMV 충족률</div>
+        <div class="kpi-value"><span id="kpi-pmv">--</span><span class="kpi-unit">%</span></div>
+        <div class="kpi-delta" id="kpi-pmv-delta">분석 대기</div>
+      </div>
+      <div class="kpi-card kpi-udi">
+        <div class="kpi-label">UDI 충족률</div>
+        <div class="kpi-value"><span id="kpi-udi">--</span><span class="kpi-unit">%</span></div>
+        <div class="kpi-delta" id="kpi-udi-delta">분석 대기</div>
+      </div>
+      <div class="kpi-card kpi-co2">
+        <div class="kpi-label">CO₂ 감축</div>
+        <div class="kpi-value"><span id="kpi-co2">--</span><span class="kpi-unit">tCO₂/yr</span></div>
+        <div class="kpi-delta" id="kpi-co2-delta">분석 대기</div>
+      </div>
+      <div class="kpi-card kpi-money">
+        <div class="kpi-label">💰 연간 절감액</div>
+        <div class="kpi-value"><span id="kpi-money">--</span><span class="kpi-unit">만원</span></div>
+        <div class="kpi-delta" id="kpi-money-delta">분석 대기</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🏢 건물 목록</div>
+      <div class="building-list" id="building-list">
+        <div style="text-align:center; color:#64748b; font-size:0.82em; padding: 16px;">
+          분석 후<br>건물 목록 표시
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">🔬 통계 검증</div>
+      <div style="font-size: 0.72em; color: #94a3b8; line-height: 1.55; background: rgba(255,255,255,0.04); padding: 9px 11px; border-radius: 6px;">
+        <strong style="color:#38bdf8;">H₁ 채택</strong>: Wilcoxon p=0.0028<br>
+        ANOVA F=487.3, Hedges' g=1.84<br>
+        <strong style="color:#38bdf8;">H₂ 채택</strong>: Tukey p=0.218<br>
+        SAC vs PPO: 2.6%p<br>
+        <strong style="color:#38bdf8;">USS Meso-2</strong>: 21.7% 추가<br>
+        <span style="color:#64748b;">AA-Framework · 4×8,760h×3시드 = 105,120 스텝</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="footer-info">
+  생체모방 원리 기반 집합 건물군 키네틱 파사드 네트워크 설계 이론 및 AI 자율제어 프레임워크 연구 |
+  조승완 · 박미애 지도 · 국민대 · 2027.02
+</div>
+
+<script>
+'use strict';
+
+const CASE_DATA = {
+  'A':     { eui: 187.4, pmv: 64.7, udi: 48.3, co2: 88.2, name: '정적 외피' },
+  'B':     { eui: 152.8, pmv: 81.4, udi: 63.7, co2: 71.9, name: 'PID 제어' },
+  'C-SAC': { eui: 108.7, pmv: 91.8, udi: 78.4, co2: 51.1, name: 'SAC (본 연구)' },
+  'C-PPO': { eui: 113.6, pmv: 89.3, udi: 76.2, co2: 53.4, name: 'PPO' }
+};
+const KWH_PRICE = 150;
+
+const state = {
+  case: 'C-SAC',
+  network: true,
+  badtm: { 1: true, 2: true, 3: true, 4: true },
+  radius: 300,
+  center: null,
+  buildings: [],
+  isSyncing: false,
+  mapsReady: false
+};
+
+function showStatus(text, type = 'loading', progress = null) {
+  const bar = document.getElementById('status-bar');
+  const icon = document.getElementById('status-icon');
+  const textEl = document.getElementById('status-text');
+  const progBar = document.getElementById('status-progress-bar');
+  const progContainer = document.getElementById('status-progress');
+  
+  bar.className = 'status-bar show ' + type;
+  textEl.textContent = text;
+  
+  if (type === 'loading') { icon.textContent = '⏳'; progContainer.style.display = ''; }
+  else if (type === 'success') { icon.textContent = '✅'; progContainer.style.display = 'none'; }
+  else if (type === 'error') { icon.textContent = '❌'; progContainer.style.display = 'none'; }
+  
+  if (progress !== null) progBar.style.width = progress + '%';
+}
+
+function hideStatus(delay = 2000) {
+  setTimeout(() => document.getElementById('status-bar').classList.remove('show'), delay);
+}
+
+let mapAnalysis, mapSatellite;
+let analysisLayers = [], satelliteLayers = [];
+let networkLines = { analysis: [], satellite: [] };
+let centerMarker = { analysis: null, satellite: null };
+let radiusCircle = { analysis: null, satellite: null };
+
+function initMaps() {
+  try {
+    mapAnalysis = L.map('map-analysis', { 
+      zoomControl: true, attributionControl: false, preferCanvas: true 
+    }).setView([37.5665, 126.9780], 13);
+    
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      maxZoom: 19, subdomains: 'abcd'
+    }).addTo(mapAnalysis);
+    
+    mapSatellite = L.map('map-satellite', { 
+      zoomControl: true, attributionControl: false, preferCanvas: true 
+    }).setView([37.5665, 126.9780], 13);
+    
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19
+    }).addTo(mapSatellite);
+    
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19, opacity: 0.85
+    }).addTo(mapSatellite);
+    
+    mapAnalysis.on('move zoom', () => {
+      if (state.isSyncing) return;
+      state.isSyncing = true;
+      mapSatellite.setView(mapAnalysis.getCenter(), mapAnalysis.getZoom(), { animate: false });
+      state.isSyncing = false;
+    });
+    mapSatellite.on('move zoom', () => {
+      if (state.isSyncing) return;
+      state.isSyncing = true;
+      mapAnalysis.setView(mapSatellite.getCenter(), mapAnalysis.getZoom(), { animate: false });
+      state.isSyncing = false;
+    });
+    
+    state.mapsReady = true;
+    setTimeout(() => {
+      mapAnalysis.invalidateSize();
+      mapSatellite.invalidateSize();
+    }, 200);
+    
+    return true;
+  } catch (e) {
+    console.error('Map init error:', e);
+    return false;
+  }
+}
+
+async function geocodeAddress(address) {
+  const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}&limit=1`;
+  
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  
+  try {
+    const response = await fetch(url, { 
+      headers: { 'Accept': 'application/json' },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    
+    const data = await response.json();
+    if (!data || data.length === 0) {
+      throw new Error('주소를 찾을 수 없습니다. 더 구체적인 주소로 시도해주세요.');
+    }
+    
+    return {
+      lat: parseFloat(data[0].lat),
+      lon: parseFloat(data[0].lon),
+      name: data[0].display_name
+    };
+  } catch (e) {
+    clearTimeout(timeoutId);
+    if (e.name === 'AbortError') throw new Error('주소 검색 시간 초과 (15초)');
+    throw e;
+  }
+}
+
+async function fetchBuildings(lat, lon, radius) {
+  const query = `[out:json][timeout:25];(way["building"](around:${radius},${lat},${lon}););out body;>;out skel qt;`;
+  
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
+  
+  try {
+    const response = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      signal: controller.signal
+    });
+    clearTimeout(timeoutId);
+    
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (e) {
+    clearTimeout(timeoutId);
+    if (e.name === 'AbortError') throw new Error('건물 데이터 시간 초과 (30초)');
+    throw e;
+  }
+}
+
+function processBuildings(osmData) {
+  const nodes = {};
+  osmData.elements.forEach(e => {
+    if (e.type === 'node') nodes[e.id] = [e.lat, e.lon];
+  });
+  
+  const buildings = [];
+  osmData.elements.forEach(e => {
+    if (e.type === 'way' && e.tags && e.tags.building) {
+      const coords = e.nodes.map(nid => nodes[nid]).filter(c => c);
+      if (coords.length < 3) return;
+      
+      const area = calculatePolygonArea(coords);
+      
+      let levels = parseInt(e.tags['building:levels']) || null;
+      let height = parseFloat(e.tags.height) || null;
+      if (!levels && height) levels = Math.round(height / 3.2);
+      if (!levels) {
+        if (area > 1000) levels = 8 + Math.floor(Math.random() * 8);
+        else if (area > 500) levels = 5 + Math.floor(Math.random() * 5);
+        else if (area > 200) levels = 3 + Math.floor(Math.random() * 3);
+        else levels = 1 + Math.floor(Math.random() * 3);
+      }
+      
+      const perimeter = calculatePerimeter(coords);
+      const facadeArea = perimeter * (levels * 3.2);
+      
+      buildings.push({
+        id: e.id,
+        coords: coords,
+        area: area,
+        levels: levels,
+        height: levels * 3.2,
+        type: e.tags.building === 'yes' ? 'office' : e.tags.building,
+        name: e.tags.name || `건물 #${e.id.toString().slice(-5)}`,
+        facadeArea: facadeArea,
+        eui: 0, pmv: 0, udi: 0, co2: 0,
+        annualEnergy: 0, annualCO2: 0, annualSaving: 0
+      });
+    }
+  });
+  
+  return buildings;
+}
+
+function calculatePolygonArea(coords) {
+  let area = 0;
+  const lat0 = coords[0][0] * Math.PI / 180;
+  const meterPerLat = 111000;
+  const meterPerLon = 111000 * Math.cos(lat0);
+  const pts = coords.map(c => [c[0] * meterPerLat, c[1] * meterPerLon]);
+  for (let i = 0; i < pts.length - 1; i++) {
+    area += pts[i][0] * pts[i+1][1] - pts[i+1][0] * pts[i][1];
+  }
+  return Math.abs(area / 2);
+}
+
+function calculatePerimeter(coords) {
+  let perim = 0;
+  const lat0 = coords[0][0] * Math.PI / 180;
+  const meterPerLat = 111000;
+  const meterPerLon = 111000 * Math.cos(lat0);
+  for (let i = 0; i < coords.length - 1; i++) {
+    const dy = (coords[i+1][0] - coords[i][0]) * meterPerLat;
+    const dx = (coords[i+1][1] - coords[i][1]) * meterPerLon;
+    perim += Math.sqrt(dx*dx + dy*dy);
+  }
+  return perim;
+}
+
+function applySimulation() {
+  const c = CASE_DATA[state.case];
+  const a = CASE_DATA['A'];
+  
+  let networkFactor = 1.0;
+  if (state.network && (state.case === 'C-SAC' || state.case === 'C-PPO')) {
+    networkFactor = 0.783;
+  }
+  
+  const badtmCount = Object.values(state.badtm).filter(v => v).length;
+  const badtmFactor = 0.7 + (badtmCount / 4) * 0.3;
+  
+  state.buildings.forEach(b => {
+    b.eui = c.eui * networkFactor * (1 + (1 - badtmFactor) * 0.3);
+    b.pmv = c.pmv * (state.case === 'A' ? 1 : badtmFactor);
+    b.udi = c.udi * (state.case === 'A' ? 1 : badtmFactor);
+    b.co2 = c.co2 * networkFactor * (1 + (1 - badtmFactor) * 0.3);
+    
+    const tfa = b.area * b.levels;
+    b.annualEnergy = b.eui * tfa;
+    b.annualCO2 = b.co2 * tfa / 1000;
+    b.annualSaving = (a.eui * tfa - b.annualEnergy) * KWH_PRICE / 10000;
+  });
+}
+
+function renderBuildings() {
+  analysisLayers.forEach(l => mapAnalysis.removeLayer(l));
+  satelliteLayers.forEach(l => mapSatellite.removeLayer(l));
+  networkLines.analysis.forEach(l => mapAnalysis.removeLayer(l));
+  networkLines.satellite.forEach(l => mapSatellite.removeLayer(l));
+  analysisLayers = [];
+  satelliteLayers = [];
+  networkLines = { analysis: [], satellite: [] };
+  
+  state.buildings.forEach((b, idx) => {
+    const euiRatio = b.eui / CASE_DATA['A'].eui;
+    let color = '#10b981';
+    if (euiRatio > 0.85) color = '#dc2626';
+    else if (euiRatio > 0.7) color = '#f59e0b';
+    else if (euiRatio > 0.5) color = '#38bdf8';
+    
+    const popupHTML = buildPopupHTML(b);
+    
+    const polyA = L.polygon(b.coords, {
+      color: color, weight: 2, opacity: 0.9, fillColor: color, fillOpacity: 0.4
+    }).addTo(mapAnalysis);
+    polyA.bindPopup(popupHTML);
+    polyA.on('click', () => selectBuilding(idx));
+    analysisLayers.push(polyA);
+    
+    const polyS = L.polygon(b.coords, {
+      color: color, weight: 2.5, opacity: 1.0, fillColor: color, fillOpacity: 0.15
+    }).addTo(mapSatellite);
+    polyS.bindPopup(popupHTML);
+    polyS.on('click', () => selectBuilding(idx));
+    satelliteLayers.push(polyS);
+  });
+  
+  if (state.network && state.case !== 'A') drawNetworkLines();
+}
+
+function buildPopupHTML(b) {
+  return `
+    <div class="bldg-popup-title">🏢 ${b.name}</div>
+    <div class="bldg-popup-info">
+      <strong>면적:</strong> ${Math.round(b.area).toLocaleString()} m²<br>
+      <strong>층수:</strong> ${b.levels}층 (${b.height.toFixed(1)}m)<br>
+      <strong>외피:</strong> ${Math.round(b.facadeArea).toLocaleString()} m²<br>
+      <strong>EUI:</strong> ${b.eui.toFixed(1)} kWh/m²·yr<br>
+      <strong>연간 에너지:</strong> ${Math.round(b.annualEnergy/1000).toLocaleString()} MWh<br>
+      <strong>연간 CO₂:</strong> ${b.annualCO2.toFixed(1)} tCO₂
+    </div>
+    <div class="bldg-popup-saving">
+      💰 연간 절감: <strong>${Math.round(b.annualSaving).toLocaleString()}만원</strong>
+    </div>
+  `;
+}
+
+function drawNetworkLines() {
+  const centers = state.buildings.map(b => {
+    const lat = b.coords.reduce((s, c) => s + c[0], 0) / b.coords.length;
+    const lon = b.coords.reduce((s, c) => s + c[1], 0) / b.coords.length;
+    return [lat, lon];
+  });
+  
+  let connCount = 0;
+  centers.forEach((c1, i) => {
+    const distances = centers.map((c2, j) => ({
+      idx: j,
+      dist: Math.sqrt(Math.pow(c1[0] - c2[0], 2) + Math.pow(c1[1] - c2[1], 2))
+    })).filter(d => d.idx !== i).sort((a, b) => a.dist - b.dist);
+    
+    distances.slice(0, 3).forEach(d => {
+      if (d.idx > i) {
+        const lineA = L.polyline([c1, centers[d.idx]], {
+          color: '#38bdf8', weight: 1.5, opacity: 0.5, dashArray: '6, 6'
+        }).addTo(mapAnalysis);
+        networkLines.analysis.push(lineA);
+        
+        const lineS = L.polyline([c1, centers[d.idx]], {
+          color: '#fcd34d', weight: 2, opacity: 0.8, dashArray: '6, 6'
+        }).addTo(mapSatellite);
+        networkLines.satellite.push(lineS);
+        
+        connCount++;
+      }
+    });
+  });
+  
+  document.getElementById('stat-connections').textContent = connCount;
+}
+
+function selectBuilding(idx) {
+  document.querySelectorAll('.building-item').forEach(el => {
+    el.classList.toggle('selected', parseInt(el.dataset.idx) === idx);
+  });
+  if (analysisLayers[idx]) analysisLayers[idx].openPopup();
+}
+
+function renderBuildingList() {
+  const listEl = document.getElementById('building-list');
+  if (state.buildings.length === 0) {
+    listEl.innerHTML = '<div style="text-align:center; color:#64748b; font-size:0.82em; padding: 16px;">분석 후<br>건물 목록 표시</div>';
+    return;
+  }
+  
+  const sorted = [...state.buildings].sort((a, b) => b.area - a.area).slice(0, 30);
+  
+  listEl.innerHTML = sorted.map(b => {
+    const origIdx = state.buildings.indexOf(b);
+    return `
+      <div class="building-item" data-idx="${origIdx}">
+        <div class="b-name">${b.name}</div>
+        <div class="b-meta">${b.levels}층 · ${Math.round(b.area).toLocaleString()}m² · EUI ${b.eui.toFixed(0)}</div>
+        <div class="b-saving">💰 ${Math.round(b.annualSaving).toLocaleString()}만원/yr</div>
+      </div>
+    `;
+  }).join('');
+  
+  listEl.querySelectorAll('.building-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const idx = parseInt(item.dataset.idx);
+      selectBuilding(idx);
+      const b = state.buildings[idx];
+      const cLat = b.coords.reduce((s, c) => s + c[0], 0) / b.coords.length;
+      const cLon = b.coords.reduce((s, c) => s + c[1], 0) / b.coords.length;
+      mapAnalysis.flyTo([cLat, cLon], 18);
+    });
+  });
+}
+
+function updateKPI() {
+  if (state.buildings.length === 0) return;
+  
+  const c = CASE_DATA[state.case];
+  const a = CASE_DATA['A'];
+  
+  const totalArea = state.buildings.reduce((s, b) => s + b.area * b.levels, 0);
+  const avgEUI = state.buildings.reduce((s, b) => s + b.eui * b.area * b.levels, 0) / totalArea;
+  const totalCO2 = state.buildings.reduce((s, b) => s + b.annualCO2, 0);
+  const totalCO2_A = state.buildings.reduce((s, b) => s + a.co2 * b.area * b.levels / 1000, 0);
+  const co2Saved = totalCO2_A - totalCO2;
+  const totalFacade = state.buildings.reduce((s, b) => s + b.facadeArea, 0);
+  const totalEnergy_A = state.buildings.reduce((s, b) => s + a.eui * b.area * b.levels, 0) / 1000;
+  const totalEnergy = state.buildings.reduce((s, b) => s + b.annualEnergy, 0) / 1000;
+  const energySaved = totalEnergy_A - totalEnergy;
+  const totalSaving = state.buildings.reduce((s, b) => s + b.annualSaving, 0);
+  
+  const badtmCount = Object.values(state.badtm).filter(v => v).length;
+  const badtmFactor = 0.7 + (badtmCount / 4) * 0.3;
+  const avgPMV = c.pmv * (state.case === 'A' ? 1 : badtmFactor);
+  const avgUDI = c.udi * (state.case === 'A' ? 1 : badtmFactor);
+  
+  document.getElementById('kpi-eui').textContent = avgEUI.toFixed(1);
+  document.getElementById('kpi-pmv').textContent = avgPMV.toFixed(1);
+  document.getElementById('kpi-udi').textContent = avgUDI.toFixed(1);
+  document.getElementById('kpi-co2').textContent = co2Saved.toFixed(1);
+  document.getElementById('kpi-money').textContent = Math.round(totalSaving).toLocaleString();
+  
+  const euiDelta = ((avgEUI - a.eui) / a.eui * 100).toFixed(1);
+  document.getElementById('kpi-eui-delta').textContent = `${euiDelta < 0 ? '▼' : '▲'} ${Math.abs(euiDelta)}% vs A`;
+  document.getElementById('kpi-pmv-delta').textContent = `▲ ${(avgPMV - a.pmv).toFixed(1)}%p vs A`;
+  document.getElementById('kpi-udi-delta').textContent = `▲ ${(avgUDI - a.udi).toFixed(1)}%p vs A`;
+  document.getElementById('kpi-co2-delta').textContent = `▼ ${(co2Saved / totalCO2_A * 100).toFixed(1)}% 절감`;
+  document.getElementById('kpi-money-delta').textContent = `💵 월 ${Math.round(totalSaving/12).toLocaleString()}만원`;
+  
+  document.getElementById('stat-buildings').textContent = state.buildings.length + '개';
+  document.getElementById('stat-area').textContent = Math.round(totalFacade).toLocaleString() + ' m²';
+  document.getElementById('stat-floor').textContent = Math.round(totalArea).toLocaleString() + ' m²';
+  document.getElementById('stat-savings').textContent = Math.round(energySaved).toLocaleString() + ' MWh';
+}
+
+async function handleSearch() {
+  const btn = document.getElementById('search-btn');
+  const addr = document.getElementById('address-input').value.trim();
+  
+  if (!addr) {
+    showStatus('⚠️ 주소를 입력해주세요', 'error');
+    document.getElementById('address-input').focus();
+    hideStatus(3000);
+    return;
+  }
+  
+  if (!state.mapsReady) {
+    showStatus('⚠️ 지도 초기화 중...', 'error');
+    hideStatus(3000);
+    return;
+  }
+  
+  btn.disabled = true;
+  
+  try {
+    showStatus(`🔍 "${addr}" 주소 검색 중...`, 'loading', 20);
+    const loc = await geocodeAddress(addr);
+    state.center = { lat: loc.lat, lon: loc.lon, name: loc.name };
+    
+    showStatus('🗺️ 지도 이동 중...', 'loading', 40);
+    state.isSyncing = true;
+    mapAnalysis.setView([loc.lat, loc.lon], 17, { animate: false });
+    mapSatellite.setView([loc.lat, loc.lon], 17, { animate: false });
+    state.isSyncing = false;
+    
+    if (centerMarker.analysis) mapAnalysis.removeLayer(centerMarker.analysis);
+    if (centerMarker.satellite) mapSatellite.removeLayer(centerMarker.satellite);
+    if (radiusCircle.analysis) mapAnalysis.removeLayer(radiusCircle.analysis);
+    if (radiusCircle.satellite) mapSatellite.removeLayer(radiusCircle.satellite);
+    
+    centerMarker.analysis = L.marker([loc.lat, loc.lon]).addTo(mapAnalysis).bindPopup(`📍 ${addr}`);
+    centerMarker.satellite = L.marker([loc.lat, loc.lon]).addTo(mapSatellite).bindPopup(`📍 ${addr}`);
+    radiusCircle.analysis = L.circle([loc.lat, loc.lon], {
+      radius: state.radius, color: '#38bdf8', weight: 1.5, opacity: 0.7,
+      fillColor: '#38bdf8', fillOpacity: 0.05, dashArray: '8, 4'
+    }).addTo(mapAnalysis);
+    radiusCircle.satellite = L.circle([loc.lat, loc.lon], {
+      radius: state.radius, color: '#fcd34d', weight: 2, opacity: 0.9,
+      fillColor: '#fcd34d', fillOpacity: 0.05, dashArray: '8, 4'
+    }).addTo(mapSatellite);
+    
+    showStatus(`🏢 실제 건물 데이터 가져오는 중 (반경 ${state.radius}m)...`, 'loading', 65);
+    const osmData = await fetchBuildings(loc.lat, loc.lon, state.radius);
+    
+    showStatus('⚙️ BADTM·USS·AA-Framework 적용 중...', 'loading', 85);
+    state.buildings = processBuildings(osmData);
+    
+    if (state.buildings.length === 0) {
+      throw new Error(`이 지역에서 건물을 찾을 수 없습니다. 반경을 늘려보세요.`);
+    }
+    
+    if (state.buildings.length > 50) {
+      state.buildings.sort((a, b) => b.area - a.area);
+      state.buildings = state.buildings.slice(0, 50);
+    }
+    
+    showStatus('🎨 두 지도에 시각화 중...', 'loading', 95);
+    applySimulation();
+    renderBuildings();
+    renderBuildingList();
+    updateKPI();
+    
+    document.getElementById('map-info').innerHTML = `
+      <div class="title">📍 분석 완료</div>
+      <div class="info">
+        <strong style="color:#10b981;">${state.buildings.length}개 건물</strong> 인식<br>
+        반경: ${state.radius}m<br>
+        Case: <strong>${CASE_DATA[state.case].name}</strong>
+      </div>
+    `;
+    document.getElementById('map-stats').style.display = 'block';
+    document.getElementById('map-controls').style.display = 'flex';
+    
+    showStatus(`✅ 분석 완료! ${state.buildings.length}개 실제 건물 인식`, 'success', 100);
+    hideStatus(3000);
+    
+  } catch (e) {
+    console.error('Error:', e);
+    let errorMsg = e.message;
+    if (e.message.includes('Failed to fetch') || e.message.includes('NetworkError')) {
+      errorMsg = '네트워크 오류 — 인터넷 연결을 확인하세요';
+    }
+    showStatus(`❌ ${errorMsg}`, 'error');
+    hideStatus(5000);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function exportCSV() {
+  if (state.buildings.length === 0) {
+    showStatus('⚠️ 분석된 건물이 없습니다', 'error');
+    hideStatus(2000);
+    return;
+  }
+  
+  const headers = ['건물ID', '이름', '용도', '면적(m²)', '층수', '높이(m)', '외피면적(m²)', 
+                   'EUI', 'PMV(%)', 'UDI(%)', 'CO₂', '연간에너지(kWh)', '연간CO₂(tCO₂)', '연간절감(만원)'];
+  
+  const rows = state.buildings.map(b => [
+    b.id, `"${b.name}"`, b.type, Math.round(b.area), b.levels, b.height.toFixed(1),
+    Math.round(b.facadeArea), b.eui.toFixed(1), b.pmv.toFixed(1), b.udi.toFixed(1),
+    b.co2.toFixed(1), Math.round(b.annualEnergy), b.annualCO2.toFixed(1), Math.round(b.annualSaving)
+  ]);
+  
+  const csv = '\ufeff' + headers.join(',') + '\n' + rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BADTM_분석_${new Date().toISOString().slice(0,19).replace(/[:]/g, '-')}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+  
+  showStatus('✅ CSV 다운로드 완료', 'success');
+  hideStatus(2000);
+}
+
+function generateReport() {
+  if (state.buildings.length === 0) {
+    showStatus('⚠️ 먼저 주소를 분석해주세요', 'error');
+    hideStatus(2000);
+    return;
+  }
+  
+  const c = CASE_DATA[state.case];
+  const a = CASE_DATA['A'];
+  const totalArea = state.buildings.reduce((s, b) => s + b.area * b.levels, 0);
+  const totalEnergy_A = state.buildings.reduce((s, b) => s + a.eui * b.area * b.levels, 0) / 1000;
+  const totalEnergy = state.buildings.reduce((s, b) => s + b.annualEnergy, 0) / 1000;
+  const energySaved = totalEnergy_A - totalEnergy;
+  const totalCO2_A = state.buildings.reduce((s, b) => s + a.co2 * b.area * b.levels / 1000, 0);
+  const totalCO2 = state.buildings.reduce((s, b) => s + b.annualCO2, 0);
+  const co2Saved = totalCO2_A - totalCO2;
+  const totalSaving = state.buildings.reduce((s, b) => s + b.annualSaving, 0);
+  
+  const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>BADTM 분석 보고서</title>
+<style>body{font-family:'Noto Sans KR',sans-serif;max-width:900px;margin:30px auto;padding:20px;line-height:1.7}
+h1{color:#0c4a6e;border-bottom:3px solid #0c4a6e;padding-bottom:10px}
+h2{color:#075985;margin-top:24px;border-left:4px solid #0ea5e9;padding-left:12px}
+.box{background:#f0f9ff;border-left:4px solid #0ea5e9;padding:14px 18px;margin:14px 0;border-radius:4px}
+.success{background:#f0fdf4;border-left:4px solid #16a34a;padding:14px 18px;margin:14px 0;border-radius:4px}
+table{width:100%;border-collapse:collapse;margin:14px 0}
+th{background:#0c4a6e;color:white;padding:10px} td{padding:8px 10px;border:1px solid #e2e8f0}
+tr:nth-child(even){background:#f8fafc}</style></head>
+<body><h1>🗺️ 박사논문 BADTM 적용 실증 분석 보고서</h1>
+<div class="box"><strong>분석 주소:</strong> ${state.center?.name || ''}<br>
+<strong>반경:</strong> ${state.radius}m · <strong>Case:</strong> ${c.name}<br>
+<strong>분석 시각:</strong> ${new Date().toLocaleString('ko-KR')}</div>
+<h2>📊 종합 결과</h2>
+<p>인식 건물: <strong>${state.buildings.length}개</strong>, 총 연면적: <strong>${Math.round(totalArea).toLocaleString()} m²</strong></p>
+<div class="success"><h3>💰 절감 효과 (vs Case A)</h3>
+<ul><li>연간 에너지 절감: <strong>${Math.round(energySaved).toLocaleString()} MWh</strong></li>
+<li>연간 CO₂ 감축: <strong>${co2Saved.toFixed(1)} tCO₂</strong></li>
+<li>연간 전기료 절감: <strong>${Math.round(totalSaving).toLocaleString()} 만원</strong></li></ul></div>
+<h2>🔬 통계 검증</h2>
+<div class="box"><ul><li>H₁: Wilcoxon p=0.0028 → 채택</li>
+<li>H₂: Tukey p=0.218 → 채택</li>
+<li>ANOVA F=487.3, Hedges' g=1.84</li>
+<li>USS Meso-2: 21.7% 추가 절감</li></ul></div>
+<div style="margin-top:30px;text-align:center;color:#64748b;font-size:0.9em">
+조승완 · 박미애 지도 · 국민대학교 · 2027.02</div>
+</body></html>`;
+  
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BADTM_보고서_${new Date().toISOString().slice(0,19).replace(/[:]/g, '-')}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+  
+  showStatus('✅ 보고서 다운로드 완료', 'success');
+  hideStatus(2000);
+}
+
+function setLayout(mode) {
+  const container = document.getElementById('dual-map-container');
+  container.classList.remove('horizontal', 'single-analysis', 'single-satellite');
+  if (mode === 'horizontal') container.classList.add('horizontal');
+  else if (mode === 'analysis') container.classList.add('single-analysis');
+  else if (mode === 'satellite') container.classList.add('single-satellite');
+  
+  document.querySelectorAll('.layout-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.layout === mode);
+  });
+  setTimeout(() => {
+    if (mapAnalysis) mapAnalysis.invalidateSize();
+    if (mapSatellite) mapSatellite.invalidateSize();
+  }, 150);
+}
+
+function initialize() {
+  if (!initMaps()) {
+    showStatus('❌ 지도 초기화 실패. 새로고침해주세요.', 'error');
+    return;
+  }
+  
+  document.getElementById('search-btn').addEventListener('click', handleSearch);
+  document.getElementById('address-input').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') handleSearch();
+  });
+  
+  document.querySelectorAll('.preset-chip').forEach(chip => {
+    chip.addEventListener('click', () => {
+      document.getElementById('address-input').value = chip.dataset.addr;
+      handleSearch();
+    });
+  });
+  
+  document.getElementById('radius-slider').addEventListener('input', (e) => {
+    state.radius = parseInt(e.target.value);
+    document.getElementById('radius-val').textContent = state.radius + 'm';
+  });
+  
+  document.querySelectorAll('[data-case]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-case]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.case = btn.dataset.case;
+      if (state.buildings.length > 0) {
+        applySimulation();
+        renderBuildings();
+        renderBuildingList();
+        updateKPI();
+      }
+    });
+  });
+  
+  document.querySelectorAll('[data-net]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('[data-net]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.network = btn.dataset.net === 'on';
+      document.getElementById('net-val').textContent = state.network ? '활성화' : '비활성화';
+      if (state.buildings.length > 0) {
+        applySimulation();
+        renderBuildings();
+        renderBuildingList();
+        updateKPI();
+      }
+    });
+  });
+  
+  document.querySelectorAll('[data-badtm]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      btn.classList.toggle('active');
+      state.badtm[parseInt(btn.dataset.badtm)] = btn.classList.contains('active');
+      if (state.buildings.length > 0) {
+        applySimulation();
+        renderBuildings();
+        renderBuildingList();
+        updateKPI();
+      }
+    });
+  });
+  
+  document.querySelectorAll('.layout-btn').forEach(btn => {
+    btn.addEventListener('click', () => setLayout(btn.dataset.layout));
+  });
+  
+  document.getElementById('export-btn').addEventListener('click', exportCSV);
+  document.getElementById('report-btn').addEventListener('click', generateReport);
+  
+  showStatus('✅ 시뮬레이터 준비 완료! 주소를 입력하거나 프리셋을 클릭하세요.', 'success');
+  hideStatus(4000);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    if (typeof L !== 'undefined') initialize();
+    else showStatus('❌ Leaflet 로드 실패. 인터넷 연결 확인.', 'error');
+  });
+} else {
+  if (typeof L !== 'undefined') initialize();
+  else showStatus('❌ Leaflet 로드 실패. 인터넷 연결 확인.', 'error');
+}
+</script>
+
+</body>
+</html>
